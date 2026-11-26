@@ -1,5 +1,6 @@
 package com.college.bustracker.entity;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import jakarta.persistence.*;
 import java.time.LocalDate;
 
@@ -21,6 +22,7 @@ public class CollegeEvent {
     private String description;
 
     @Column(nullable = false)
+    @JsonAlias("serviceStatus")
     private String busServiceStatus; // "SPECIAL_SCHEDULE", "SUSPENDED", "REGULAR", "DELAYED"
 
     private String specialDepartureTime; // e.g. "05:30 PM"
@@ -59,6 +61,8 @@ public class CollegeEvent {
 
     public String getBusServiceStatus() { return busServiceStatus; }
     public void setBusServiceStatus(String busServiceStatus) { this.busServiceStatus = busServiceStatus; }
+
+    public String getServiceStatus() { return busServiceStatus; }
 
     public String getSpecialDepartureTime() { return specialDepartureTime; }
     public void setSpecialDepartureTime(String specialDepartureTime) { this.specialDepartureTime = specialDepartureTime; }

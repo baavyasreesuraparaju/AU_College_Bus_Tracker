@@ -1,5 +1,6 @@
 package com.college.bustracker.entity;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
@@ -26,6 +27,7 @@ public class Announcement {
 
     private String affectedRoute; // e.g. "ECIL - Rampally - Anurag University"
 
+    @JsonAlias("isUrgent")
     private boolean urgent;
 
     @Column(nullable = false)

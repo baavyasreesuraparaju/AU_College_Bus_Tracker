@@ -11,4 +11,6 @@ public interface DelayReportRepository extends JpaRepository<DelayReport, Long> 
     List<DelayReport> findAllByOrderByReportedAtDesc();
     List<DelayReport> findByStatusOrderByReportedAtDesc(String status);
     List<DelayReport> findByBusIdOrderByReportedAtDesc(Long busId);
+    void deleteByBusId(Long busId);
+    void deleteByDriverId(Long driverId);
 }

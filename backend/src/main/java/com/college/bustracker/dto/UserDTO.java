@@ -1,11 +1,14 @@
 package com.college.bustracker.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
+
 public class UserDTO {
     private Long id;
     private String username;
     private String password;
     private String name;
     private String role;
+    @JsonAlias("busId")
     private Long selectedBusId;
     private String selectedBusNumber;
     private String phoneNumber;

@@ -121,9 +121,11 @@ public class BusTrackingService {
         Bus bus = busRepository.findById(request.getBusId())
                 .orElseThrow(() -> new RuntimeException("Bus not found"));
 
-        // Assign driver to this bus if unassigned or assign current active driver
-        bus.setAssignedDriver(driver);
-        busRepository.save(bus);
+        // Assign driver to this bus only if currently unassigned (preserve Admin assignments)
+        if (bus.getAssignedDriver() == null) {
+            bus.setAssignedDriver(driver);
+            busRepository.save(bus);
+        }
 
         // Close any lingering active trip for this bus
         tripRepository.findFirstByBusIdAndStatusOrderByStartTimeDesc(bus.getId(), "ACTIVE")
@@ -172,8 +174,10 @@ public class BusTrackingService {
         if (activeTrip == null) {
             activeTrip = new Trip(bus, driver, LocalDateTime.now(), "ACTIVE");
             activeTrip = tripRepository.save(activeTrip);
-            bus.setAssignedDriver(driver);
-            busRepository.save(bus);
+            if (bus.getAssignedDriver() == null) {
+                bus.setAssignedDriver(driver);
+                busRepository.save(bus);
+            }
         }
 
         BusLocation location = new BusLocation(
@@ -201,13 +205,35 @@ public class BusTrackingService {
     }
 
     // 7. Check trip status
-    @Transactional(readOnly = true)
+    @Transactional
     public TripStatusResponse getTripStatus(Long busId) {
-        var activeTrip = tripRepository.findFirstByBusIdAndStatusOrderByStartTimeDesc(busId, "ACTIVE");
+        var activeTripOpt = tripRepository.findFirstByBusIdAndStatusOrderByStartTimeDesc(busId, "ACTIVE");
         var latestLoc = getLatestLocation(busId);
 
-        boolean isActive = activeTrip.isPresent();
-        Long tripId = activeTrip.map(Trip::getId).orElse(null);
+        boolean isActive = false;
+        Long tripId = null;
+
+        if (activeTripOpt.isPresent()) {
+            Trip trip = activeTripOpt.get();
+            // Automatically close stale trips where driver hasn't streamed GPS in > 15 minutes
+            boolean isStale = false;
+            if (latestLoc != null && latestLoc.getTimestamp() != null) {
+                if (latestLoc.getTimestamp().isBefore(LocalDateTime.now().minusMinutes(15))) {
+                    isStale = true;
+                }
+            } else if (trip.getStartTime() != null && trip.getStartTime().isBefore(LocalDateTime.now().minusMinutes(15))) {
+                isStale = true;
+            }
+
+            if (isStale) {
+                trip.setStatus("COMPLETED");
+                trip.setEndTime(LocalDateTime.now());
+                tripRepository.save(trip);
+            } else {
+                isActive = true;
+                tripId = trip.getId();
+            }
+        }
 
         return new TripStatusResponse(isActive, tripId, latestLoc);
     }

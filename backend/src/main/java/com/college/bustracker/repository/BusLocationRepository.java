@@ -9,4 +9,5 @@ import java.util.Optional;
 @Repository
 public interface BusLocationRepository extends JpaRepository<BusLocation, Long> {
     Optional<BusLocation> findFirstByBusIdOrderByTimestampDesc(Long busId);
+    void deleteByBusId(Long busId);
 }

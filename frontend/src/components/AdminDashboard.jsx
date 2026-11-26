@@ -205,23 +205,16 @@ export default function AdminDashboard({ user, onLogout }) {
       ]);
 
       if (sum) setSummary(sum);
-      const OFFICIAL_DRIVER_MAP = {
-        '101': { name: 'MuthuRaj', username: 'driver1', route: 'Uppal – Narapally – Anurag University' },
-        '102': { name: 'Ramesh', username: 'driver3', route: 'ECIL – Kushaiguda – Nagaram – Rampally – Anurag University' },
-        '103': { name: 'Seenu', username: 'driver2', route: 'Secunderabad – Tarnaka – Habsiguda – Anurag University' }
-      };
-
       const normalizedBuses = (bList || []).map((b) => {
-        const busNumKey = String(b.busNumber).replace('#', '').trim();
-        const official = OFFICIAL_DRIVER_MAP[busNumKey];
-        const driverName = official ? official.name : (b.assignedDriver ? b.assignedDriver.name : b.driverName);
-        const driverUsername = official ? official.username : (b.assignedDriver ? b.assignedDriver.username : b.driverUsername);
-        const routeName = official ? official.route : (b.routeName || 'College Route');
+        const driverId = b.assignedDriver ? b.assignedDriver.id : (b.driverId || null);
+        const driverName = b.assignedDriver ? b.assignedDriver.name : (b.driverName || null);
+        const driverUsername = b.assignedDriver ? b.assignedDriver.username : (b.driverUsername || null);
         return {
           ...b,
-          driverName: driverName || 'Driver',
+          driverId,
+          driverName: driverName || null,
           driverUsername: driverUsername || null,
-          routeName: routeName,
+          routeName: b.routeName || 'College Route',
           status: b.status ? b.status.toUpperCase() : 'ACTIVE'
         };
       });
@@ -229,9 +222,9 @@ export default function AdminDashboard({ user, onLogout }) {
 
       const normalizedDrivers = (dList || []).map((d) => {
         const assignedBus = (normalizedBuses || []).find((b) => 
+          (b.driverId && String(b.driverId) === String(d.id)) ||
           (b.driverUsername && b.driverUsername.toLowerCase() === (d.username || '').toLowerCase()) ||
-          (b.driverName && d.name && b.driverName.toLowerCase().includes(d.name.toLowerCase())) ||
-          (d.assignedRoute && b.routeName && b.routeName.toLowerCase() === d.assignedRoute.toLowerCase())
+          (d.selectedBusId && String(b.id) === String(d.selectedBusId))
         );
         return {
           ...d,
@@ -279,17 +272,29 @@ export default function AdminDashboard({ user, onLogout }) {
     for (const b of buses) {
       try {
         const trip = await apiService.getTripStatus(b.id);
-        if (trip.active) {
+        if (trip && trip.active) {
           const loc = await apiService.getLatestLocation(b.id);
-          if (loc && loc.latitude) {
+          let fresh = true;
+          if (loc && loc.timestamp) {
+            const diffMin = (Date.now() - new Date(loc.timestamp).getTime()) / 60000;
+            if (diffMin > 15) fresh = false;
+          }
+          if (loc && loc.latitude && fresh) {
             locMap[b.id] = {
               lat: loc.latitude,
               lng: loc.longitude,
               timestamp: loc.timestamp,
               active: true
             };
+          } else {
+            locMap[b.id] = {
+              lat: loc ? loc.latitude : null,
+              lng: loc ? loc.longitude : null,
+              timestamp: loc ? loc.timestamp : null,
+              active: false
+            };
           }
-        } else if (trip.lastLocation) {
+        } else if (trip && trip.lastLocation) {
           locMap[b.id] = {
             lat: trip.lastLocation.latitude,
             lng: trip.lastLocation.longitude,
@@ -404,7 +409,8 @@ export default function AdminDashboard({ user, onLogout }) {
         role: 'DRIVER',
         phoneNumber: driverForm.phoneNumber,
         assignedRoute: driverForm.assignedRoute,
-        busId: driverForm.busId ? Number(driverForm.busId) : null
+        busId: driverForm.busId ? Number(driverForm.busId) : null,
+        selectedBusId: driverForm.busId ? Number(driverForm.busId) : null
       };
       await apiService.admin.saveDriver(payload);
       showToast(`Driver ${driverForm.name} saved successfully!`);
@@ -542,10 +548,12 @@ export default function AdminDashboard({ user, onLogout }) {
     try {
       const payload = {
         id: editingHoliday ? editingHoliday.id : null,
+        name: holidayForm.holidayName,
         holidayName: holidayForm.holidayName,
         holidayDate: holidayForm.holidayDate,
         description: holidayForm.description,
         busServiceAvailable: holidayForm.busServiceAvailable,
+        specialBusTimings: holidayForm.specialTimings,
         specialTimings: holidayForm.specialTimings
       };
       await apiService.admin.saveHoliday(payload);
@@ -607,6 +615,7 @@ export default function AdminDashboard({ user, onLogout }) {
         eventName: eventForm.eventName,
         eventDate: eventForm.eventDate,
         description: eventForm.description,
+        busServiceStatus: eventForm.serviceStatus,
         serviceStatus: eventForm.serviceStatus,
         specialDepartureTime: eventForm.specialDepartureTime,
         specialArrivalTime: eventForm.specialArrivalTime,
@@ -728,9 +737,12 @@ export default function AdminDashboard({ user, onLogout }) {
         routeName: scheduleForm.routeName,
         departureTime: scheduleForm.departureTime,
         arrivalTime: scheduleForm.arrivalTime,
+        returnDepartureTime: '04:30 PM',
+        stopsList: scheduleForm.stops,
         stops: scheduleForm.stops,
         scheduleType: scheduleForm.scheduleType,
         applicableDate: scheduleForm.applicableDate || null,
+        remarks: scheduleForm.notes,
         notes: scheduleForm.notes
       };
       await apiService.admin.saveSchedule(payload);

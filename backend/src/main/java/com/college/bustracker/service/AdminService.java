@@ -46,9 +46,17 @@ public class AdminService {
     // 1. Dashboard summary calculation
     public AdminSummaryResponse getSummary() {
         LocalDateTime cutoff = LocalDateTime.now().minusHours(2);
+        LocalDateTime freshnessCutoff = LocalDateTime.now().minusMinutes(15);
         long totalBuses = busRepository.count();
         long activeBuses = tripRepository.findAll().stream()
                 .filter(t -> "ACTIVE".equalsIgnoreCase(t.getStatus()))
+                .filter(t -> {
+                    BusLocation loc = busLocationRepository.findFirstByBusIdOrderByTimestampDesc(t.getBus().getId()).orElse(null);
+                    if (loc == null || loc.getTimestamp() == null) {
+                        return t.getStartTime() != null && t.getStartTime().isAfter(freshnessCutoff);
+                    }
+                    return loc.getTimestamp().isAfter(freshnessCutoff);
+                })
                 .map(t -> t.getBus().getId())
                 .distinct()
                 .count();
@@ -123,7 +131,7 @@ public class AdminService {
     @Transactional
     public Bus updateBus(Long id, BusDTO dto) {
         Bus bus = busRepository.findById(id).orElseThrow(() -> new RuntimeException("Bus not found"));
-        if (dto.getBusNumber() != null) bus.setBusNumber(dto.getBusNumber());
+        if (dto.getBusNumber() != null) bus.setBusNumber(dto.getBusNumber().trim());
         if (dto.getRegistrationNumber() != null) bus.setRegistrationNumber(dto.getRegistrationNumber());
         if (dto.getRouteName() != null) bus.setRouteName(dto.getRouteName());
         if (dto.getSeatingCapacity() != null) bus.setSeatingCapacity(dto.getSeatingCapacity());
@@ -131,7 +139,7 @@ public class AdminService {
         if (dto.getAssignedDriverId() != null) {
             User driver = userRepository.findById(dto.getAssignedDriverId()).orElse(null);
             bus.setAssignedDriver(driver);
-        } else if (dto.getAssignedDriverId() == null && dto.getAssignedDriverName() == null) {
+        } else {
             bus.setAssignedDriver(null);
         }
         return busRepository.save(bus);
@@ -139,6 +147,15 @@ public class AdminService {
 
     @Transactional
     public void deleteBus(Long id) {
+        // Clear foreign key references before deleting bus
+        userRepository.findBySelectedBusId(id).forEach(u -> {
+            u.setSelectedBusId(null);
+            userRepository.save(u);
+        });
+        busLocationRepository.deleteByBusId(id);
+        tripRepository.deleteByBusId(id);
+        delayReportRepository.deleteByBusId(id);
+        busScheduleRepository.deleteByBusId(id);
         busRepository.deleteById(id);
     }
 
@@ -169,22 +186,48 @@ public class AdminService {
         User driver;
         if (dto.getId() != null) {
             driver = userRepository.findById(dto.getId()).orElseThrow(() -> new RuntimeException("Driver not found"));
+            if (dto.getPassword() != null && !dto.getPassword().trim().isEmpty()) {
+                driver.setPassword(dto.getPassword());
+            }
         } else {
+            if (dto.getUsername() == null || dto.getUsername().trim().isEmpty()) {
+                throw new RuntimeException("Username is required");
+            }
+            if (userRepository.findByUsername(dto.getUsername().trim()).isPresent()) {
+                throw new RuntimeException("Username '" + dto.getUsername().trim() + "' already exists");
+            }
             driver = new User();
             driver.setRole("DRIVER");
             driver.setPassword(dto.getPassword() != null && !dto.getPassword().isEmpty() ? dto.getPassword() : "driver123");
         }
-        if (dto.getUsername() != null) driver.setUsername(dto.getUsername());
-        if (dto.getName() != null) driver.setName(dto.getName());
+        if (dto.getUsername() != null) driver.setUsername(dto.getUsername().trim());
+        if (dto.getName() != null) driver.setName(dto.getName().trim());
         if (dto.getPhoneNumber() != null) driver.setPhoneNumber(dto.getPhoneNumber());
         if (dto.getAssignedRoute() != null) driver.setAssignedRoute(dto.getAssignedRoute());
+        if (dto.getSelectedBusId() != null) driver.setSelectedBusId(dto.getSelectedBusId());
+        else driver.setSelectedBusId(null);
+
         User saved = userRepository.save(driver);
+
+        // Unassign this driver from any previously assigned bus first
+        busRepository.findAll().forEach(b -> {
+            if (b.getAssignedDriver() != null && b.getAssignedDriver().getId().equals(saved.getId())) {
+                if (dto.getSelectedBusId() == null || !b.getId().equals(dto.getSelectedBusId())) {
+                    b.setAssignedDriver(null);
+                    busRepository.save(b);
+                }
+            }
+        });
 
         // Assign bus if provided
         if (dto.getSelectedBusId() != null) {
             busRepository.findById(dto.getSelectedBusId()).ifPresent(bus -> {
                 bus.setAssignedDriver(saved);
                 busRepository.save(bus);
+                if (saved.getAssignedRoute() == null || saved.getAssignedRoute().trim().isEmpty()) {
+                    saved.setAssignedRoute(bus.getRouteName());
+                    userRepository.save(saved);
+                }
             });
         }
         return saved;
@@ -192,6 +235,14 @@ public class AdminService {
 
     @Transactional
     public void deleteDriver(Long id) {
+        busRepository.findAll().forEach(b -> {
+            if (b.getAssignedDriver() != null && b.getAssignedDriver().getId().equals(id)) {
+                b.setAssignedDriver(null);
+                busRepository.save(b);
+            }
+        });
+        tripRepository.deleteByDriverId(id);
+        delayReportRepository.deleteByDriverId(id);
         userRepository.deleteById(id);
     }
 
@@ -221,14 +272,23 @@ public class AdminService {
         User student;
         if (dto.getId() != null) {
             student = userRepository.findById(dto.getId()).orElseThrow(() -> new RuntimeException("Student not found"));
+            if (dto.getPassword() != null && !dto.getPassword().trim().isEmpty()) {
+                student.setPassword(dto.getPassword());
+            }
         } else {
+            if (dto.getUsername() == null || dto.getUsername().trim().isEmpty()) {
+                throw new RuntimeException("Username is required");
+            }
+            if (userRepository.findByUsername(dto.getUsername().trim()).isPresent()) {
+                throw new RuntimeException("Username '" + dto.getUsername().trim() + "' already exists");
+            }
             student = new User();
             student.setRole("STUDENT");
             student.setPassword(dto.getPassword() != null && !dto.getPassword().isEmpty() ? dto.getPassword() : "student123");
         }
-        if (dto.getUsername() != null) student.setUsername(dto.getUsername());
-        if (dto.getName() != null) student.setName(dto.getName());
-        if (dto.getSelectedBusId() != null) student.setSelectedBusId(dto.getSelectedBusId());
+        if (dto.getUsername() != null) student.setUsername(dto.getUsername().trim());
+        if (dto.getName() != null) student.setName(dto.getName().trim());
+        student.setSelectedBusId(dto.getSelectedBusId());
         if (dto.getPhoneNumber() != null) student.setPhoneNumber(dto.getPhoneNumber());
         if (dto.getRollNumber() != null) student.setRollNumber(dto.getRollNumber());
         if (dto.getAssignedRoute() != null) student.setAssignedRoute(dto.getAssignedRoute());
@@ -365,21 +425,26 @@ public class AdminService {
 
     @Transactional
     public CollegeEvent saveEvent(CollegeEvent event) {
+        if (event.getBusServiceStatus() == null || event.getBusServiceStatus().trim().isEmpty()) {
+            event.setBusServiceStatus("SPECIAL_SCHEDULE");
+        }
         CollegeEvent saved = collegeEventRepository.save(event);
 
-        // Publish event announcement
-        Announcement ann = new Announcement(
-                "College Event: " + event.getEventName(),
-                event.getAnnouncementNotice() != null ? event.getAnnouncementNotice() : 
-                "Special bus schedule active for " + event.getEventName() + ". Operating: " + event.getOperatingBuses() + ", Departure: " + event.getSpecialDepartureTime(),
-                "College Event",
-                "ALL",
-                null,
-                event.getOperatingBuses(),
-                false,
-                event.getSpecialArrivalTime()
-        );
-        announcementRepository.save(ann);
+        // Publish event announcement only when creating a new event
+        if (event.getId() == null) {
+            Announcement ann = new Announcement(
+                    "College Event: " + event.getEventName(),
+                    event.getAnnouncementNotice() != null ? event.getAnnouncementNotice() : 
+                    "Special bus schedule active for " + event.getEventName() + ". Operating: " + event.getOperatingBuses() + ", Departure: " + event.getSpecialDepartureTime(),
+                    "College Event",
+                    "ALL",
+                    null,
+                    event.getOperatingBuses(),
+                    false,
+                    event.getSpecialArrivalTime()
+            );
+            announcementRepository.save(ann);
+        }
 
         return saved;
     }
@@ -475,6 +540,29 @@ public class AdminService {
 
     @Transactional
     public BusSchedule saveSchedule(BusSchedule schedule) {
+        if (schedule.getBus() == null) {
+            Bus targetBus = null;
+            if (schedule.getBusId() != null) {
+                targetBus = busRepository.findById(schedule.getBusId()).orElse(null);
+            }
+            if (targetBus == null) {
+                targetBus = busRepository.findAll().stream().findFirst()
+                        .orElseThrow(() -> new RuntimeException("Please select a valid bus"));
+            }
+            schedule.setBus(targetBus);
+        }
+        if (schedule.getScheduleType() == null || schedule.getScheduleType().trim().isEmpty()) {
+            schedule.setScheduleType("REGULAR");
+        }
+        if (schedule.getDepartureTime() == null || schedule.getDepartureTime().trim().isEmpty()) {
+            schedule.setDepartureTime("07:30 AM");
+        }
+        if (schedule.getArrivalTime() == null || schedule.getArrivalTime().trim().isEmpty()) {
+            schedule.setArrivalTime("08:45 AM");
+        }
+        if (schedule.getReturnDepartureTime() == null || schedule.getReturnDepartureTime().trim().isEmpty()) {
+            schedule.setReturnDepartureTime("04:30 PM");
+        }
         return busScheduleRepository.save(schedule);
     }
 

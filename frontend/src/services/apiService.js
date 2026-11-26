@@ -41,16 +41,25 @@ function setStored(key, val) {
 
 const mockStore = {
   getUsers: () => {
-    const stored = getStored('au_users', []);
-    const merged = [...INITIAL_USERS];
-    stored.forEach((su) => {
-      if (!merged.some((mu) => mu.username.toLowerCase() === su.username.toLowerCase())) {
-        merged.push(su);
-      }
-    });
-    return merged;
+    const initialized = getStored('au_users_v2_init', false);
+    if (!initialized) {
+      const stored = getStored('au_users', []);
+      const merged = [...INITIAL_USERS];
+      stored.forEach((su) => {
+        if (!merged.some((mu) => mu.username.toLowerCase() === su.username.toLowerCase())) {
+          merged.push(su);
+        }
+      });
+      setStored('au_users', merged);
+      setStored('au_users_v2_init', true);
+      return merged;
+    }
+    return getStored('au_users', INITIAL_USERS);
   },
-  setUsers: (users) => setStored('au_users', users),
+  setUsers: (users) => {
+    setStored('au_users', users);
+    setStored('au_users_v2_init', true);
+  },
   getBuses: () => getStored('au_buses', INITIAL_BUSES),
   setBuses: (buses) => setStored('au_buses', buses),
   getTrips: () => getStored('au_trips', {}),
@@ -79,6 +88,37 @@ const mockStore = {
   ]),
   setSchedules: (scheds) => setStored('au_schedules', scheds),
 };
+
+// Helper: Try live backend; propagate real backend errors, fall back ONLY on network failure
+async function requestWithFallback(url, options, fallbackFn) {
+  try {
+    const res = await fetch(url, options);
+    if (res.ok) {
+      const text = await res.text();
+      return text ? JSON.parse(text) : true;
+    }
+    const errBody = await res.json().catch(() => ({ message: `Request failed (${res.status})` }));
+    const err = new Error(errBody.message || `Request failed (${res.status})`);
+    err.isBackendError = true;
+    throw err;
+  } catch (err) {
+    if (err.isBackendError) throw err;
+    return fallbackFn();
+  }
+}
+
+function upsertMockItem(list, item) {
+  if (item.id) {
+    const idx = list.findIndex((x) => Number(x.id) === Number(item.id));
+    if (idx !== -1) {
+      list[idx] = { ...list[idx], ...item };
+      return list[idx];
+    }
+  }
+  const created = { ...item, id: Date.now() };
+  list.push(created);
+  return created;
+}
 
 // ---------------- EXPORTED API SERVICE ----------------
 
@@ -344,297 +384,248 @@ export const apiService = {
   // ---------------- ADMIN API ENDPOINTS ----------------
   admin: {
     getSummary: async () => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/admin/summary`);
-        if (res.ok) return await res.json();
-      } catch (err) {}
-      const buses = mockStore.getBuses();
-      const users = mockStore.getUsers();
-      const trips = mockStore.getTrips();
-      const delays = mockStore.getDelays();
-      return {
-        totalBuses: buses.length,
-        activeTrips: Object.values(trips).filter((t) => t.active).length,
-        delayedBuses: delays.filter((d) => d.status === 'PENDING' || d.status === 'BROADCASTED').length,
-        totalStudents: users.filter((u) => u.role === 'STUDENT').length,
-        totalDrivers: users.filter((u) => u.role === 'DRIVER').length,
-      };
+      return requestWithFallback(`${API_BASE_URL}/admin/summary`, {}, () => {
+        const buses = mockStore.getBuses();
+        const users = mockStore.getUsers();
+        const trips = mockStore.getTrips();
+        const delays = mockStore.getDelays();
+        const runningCount = Object.values(trips).filter((t) => t.active).length;
+        return {
+          totalBuses: buses.length,
+          activeBuses: runningCount,
+          availableDrivers: users.filter((u) => u.role === 'DRIVER').length,
+          delayedBuses: delays.filter((d) => d.status === 'PENDING' || d.status === 'BROADCASTED').length,
+          totalStudents: users.filter((u) => u.role === 'STUDENT').length,
+          todayServiceStatus: 'NORMAL_SERVICE',
+        };
+      });
     },
 
     // Buses
-    getBuses: async () => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/admin/buses`);
-        if (res.ok) return await res.json();
-      } catch (err) {}
-      return mockStore.getBuses();
-    },
+    getBuses: async () => requestWithFallback(`${API_BASE_URL}/admin/buses`, {}, () => mockStore.getBuses()),
     createBus: async (busData) => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/admin/buses`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(busData),
-        });
-        if (res.ok) return await res.json();
-      } catch (err) {}
-      const buses = mockStore.getBuses();
-      const newBus = { id: Date.now(), ...busData, status: 'Active' };
-      buses.push(newBus);
-      mockStore.setBuses(buses);
-      return newBus;
+      return requestWithFallback(
+        `${API_BASE_URL}/admin/buses`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(busData) },
+        () => {
+          const buses = mockStore.getBuses();
+          const newBus = { id: Date.now(), ...busData, status: busData.status || 'Active' };
+          buses.push(newBus);
+          mockStore.setBuses(buses);
+          return newBus;
+        }
+      );
     },
     updateBus: async (id, busData) => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/admin/buses/${id}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(busData),
-        });
-        if (res.ok) return await res.json();
-      } catch (err) {}
-      const buses = mockStore.getBuses();
-      const idx = buses.findIndex((b) => b.id === Number(id));
-      if (idx !== -1) {
-        buses[idx] = { ...buses[idx], ...busData };
-        mockStore.setBuses(buses);
-        return buses[idx];
-      }
-      return busData;
+      return requestWithFallback(
+        `${API_BASE_URL}/admin/buses/${id}`,
+        { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(busData) },
+        () => {
+          const buses = mockStore.getBuses();
+          const idx = buses.findIndex((b) => Number(b.id) === Number(id));
+          if (idx !== -1) {
+            buses[idx] = { ...buses[idx], ...busData };
+            mockStore.setBuses(buses);
+            return buses[idx];
+          }
+          return busData;
+        }
+      );
     },
     deleteBus: async (id) => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/admin/buses/${id}`, { method: 'DELETE' });
-        if (res.ok) return true;
-      } catch (err) {}
-      const buses = mockStore.getBuses().filter((b) => b.id !== Number(id));
-      mockStore.setBuses(buses);
-      return true;
+      return requestWithFallback(
+        `${API_BASE_URL}/admin/buses/${id}`,
+        { method: 'DELETE' },
+        () => {
+          const buses = mockStore.getBuses().filter((b) => Number(b.id) !== Number(id));
+          mockStore.setBuses(buses);
+          return true;
+        }
+      );
     },
 
     // Drivers
-    getDrivers: async () => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/admin/drivers`);
-        if (res.ok) return await res.json();
-      } catch (err) {}
-      return mockStore.getUsers().filter((u) => u.role === 'DRIVER');
-    },
+    getDrivers: async () =>
+      requestWithFallback(`${API_BASE_URL}/admin/drivers`, {}, () =>
+        mockStore.getUsers().filter((u) => u.role === 'DRIVER')
+      ),
     saveDriver: async (driverData) => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/admin/drivers`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(driverData),
-        });
-        if (res.ok) return await res.json();
-      } catch (err) {}
-      const users = mockStore.getUsers();
-      const newDriver = { id: Date.now(), role: 'DRIVER', ...driverData };
-      users.push(newDriver);
-      mockStore.setUsers(users);
-      return newDriver;
+      return requestWithFallback(
+        `${API_BASE_URL}/admin/drivers`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(driverData) },
+        () => {
+          const users = mockStore.getUsers();
+          const saved = upsertMockItem(users, { role: 'DRIVER', ...driverData });
+          mockStore.setUsers(users);
+          return saved;
+        }
+      );
     },
     deleteDriver: async (id) => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/admin/drivers/${id}`, { method: 'DELETE' });
-        if (res.ok) return true;
-      } catch (err) {}
-      const users = mockStore.getUsers().filter((u) => u.id !== Number(id));
-      mockStore.setUsers(users);
-      return true;
+      return requestWithFallback(
+        `${API_BASE_URL}/admin/drivers/${id}`,
+        { method: 'DELETE' },
+        () => {
+          const users = mockStore.getUsers().filter((u) => Number(u.id) !== Number(id));
+          mockStore.setUsers(users);
+          return true;
+        }
+      );
     },
 
     // Students
-    getStudents: async () => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/admin/students`);
-        if (res.ok) return await res.json();
-      } catch (err) {}
-      return mockStore.getUsers().filter((u) => u.role === 'STUDENT');
-    },
+    getStudents: async () =>
+      requestWithFallback(`${API_BASE_URL}/admin/students`, {}, () =>
+        mockStore.getUsers().filter((u) => u.role === 'STUDENT')
+      ),
     saveStudent: async (studentData) => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/admin/students`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(studentData),
-        });
-        if (res.ok) return await res.json();
-      } catch (err) {}
-      const users = mockStore.getUsers();
-      const newStudent = { id: Date.now(), role: 'STUDENT', ...studentData };
-      users.push(newStudent);
-      mockStore.setUsers(users);
-      return newStudent;
+      return requestWithFallback(
+        `${API_BASE_URL}/admin/students`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(studentData) },
+        () => {
+          const users = mockStore.getUsers();
+          const saved = upsertMockItem(users, { role: 'STUDENT', ...studentData });
+          mockStore.setUsers(users);
+          return saved;
+        }
+      );
     },
     deleteStudent: async (id) => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/admin/students/${id}`, { method: 'DELETE' });
-        if (res.ok) return true;
-      } catch (err) {}
-      const users = mockStore.getUsers().filter((u) => u.id !== Number(id));
-      mockStore.setUsers(users);
-      return true;
+      return requestWithFallback(
+        `${API_BASE_URL}/admin/students/${id}`,
+        { method: 'DELETE' },
+        () => {
+          const users = mockStore.getUsers().filter((u) => Number(u.id) !== Number(id));
+          mockStore.setUsers(users);
+          return true;
+        }
+      );
     },
 
     // Delay reports
-    getDelays: async () => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/admin/delays`);
-        if (res.ok) return await res.json();
-      } catch (err) {}
-      return mockStore.getDelays();
-    },
+    getDelays: async () => requestWithFallback(`${API_BASE_URL}/admin/delays`, {}, () => mockStore.getDelays()),
     takeActionOnDelay: async (id, actionData) => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/admin/delays/${id}/action`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(actionData),
-        });
-        if (res.ok) return await res.json();
-      } catch (err) {}
-      const delays = mockStore.getDelays();
-      const delay = delays.find((d) => d.id === Number(id));
-      if (delay) {
-        delay.status = actionData.action || 'BROADCASTED';
-        delay.adminRemark = actionData.remark;
-        mockStore.setDelays(delays);
-      }
-      return { success: true };
+      return requestWithFallback(
+        `${API_BASE_URL}/admin/delays/${id}/action`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(actionData) },
+        () => {
+          const delays = mockStore.getDelays();
+          const delay = delays.find((d) => Number(d.id) === Number(id));
+          if (delay) {
+            delay.status = actionData.action || 'APPROVED_NOTIFIED';
+            delay.adminRemark = actionData.remark;
+            mockStore.setDelays(delays);
+          }
+          return { success: true };
+        }
+      );
     },
 
     // Holidays
-    getHolidays: async () => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/admin/holidays`);
-        if (res.ok) return await res.json();
-      } catch (err) {}
-      return mockStore.getHolidays();
-    },
+    getHolidays: async () => requestWithFallback(`${API_BASE_URL}/admin/holidays`, {}, () => mockStore.getHolidays()),
     saveHoliday: async (holidayData) => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/admin/holidays`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(holidayData),
-        });
-        if (res.ok) return await res.json();
-      } catch (err) {}
-      const holidays = mockStore.getHolidays();
-      const newHol = { id: Date.now(), ...holidayData };
-      holidays.push(newHol);
-      mockStore.setHolidays(holidays);
-      return newHol;
+      return requestWithFallback(
+        `${API_BASE_URL}/admin/holidays`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(holidayData) },
+        () => {
+          const holidays = mockStore.getHolidays();
+          const saved = upsertMockItem(holidays, holidayData);
+          mockStore.setHolidays(holidays);
+          return saved;
+        }
+      );
     },
     deleteHoliday: async (id) => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/admin/holidays/${id}`, { method: 'DELETE' });
-        if (res.ok) return true;
-      } catch (err) {}
-      const holidays = mockStore.getHolidays().filter((h) => h.id !== Number(id));
-      mockStore.setHolidays(holidays);
-      return true;
+      return requestWithFallback(
+        `${API_BASE_URL}/admin/holidays/${id}`,
+        { method: 'DELETE' },
+        () => {
+          const holidays = mockStore.getHolidays().filter((h) => Number(h.id) !== Number(id));
+          mockStore.setHolidays(holidays);
+          return true;
+        }
+      );
     },
 
     // College Events
-    getEvents: async () => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/admin/events`);
-        if (res.ok) return await res.json();
-      } catch (err) {}
-      return mockStore.getEvents();
-    },
+    getEvents: async () => requestWithFallback(`${API_BASE_URL}/admin/events`, {}, () => mockStore.getEvents()),
     saveEvent: async (eventData) => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/admin/events`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(eventData),
-        });
-        if (res.ok) return await res.json();
-      } catch (err) {}
-      const events = mockStore.getEvents();
-      const newEvent = { id: Date.now(), ...eventData };
-      events.push(newEvent);
-      mockStore.setEvents(events);
-      return newEvent;
+      return requestWithFallback(
+        `${API_BASE_URL}/admin/events`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(eventData) },
+        () => {
+          const events = mockStore.getEvents();
+          const saved = upsertMockItem(events, eventData);
+          mockStore.setEvents(events);
+          return saved;
+        }
+      );
     },
     deleteEvent: async (id) => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/admin/events/${id}`, { method: 'DELETE' });
-        if (res.ok) return true;
-      } catch (err) {}
-      const events = mockStore.getEvents().filter((e) => e.id !== Number(id));
-      mockStore.setEvents(events);
-      return true;
+      return requestWithFallback(
+        `${API_BASE_URL}/admin/events/${id}`,
+        { method: 'DELETE' },
+        () => {
+          const events = mockStore.getEvents().filter((e) => Number(e.id) !== Number(id));
+          mockStore.setEvents(events);
+          return true;
+        }
+      );
     },
 
     // Announcements
-    getAnnouncements: async () => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/admin/announcements`);
-        if (res.ok) return await res.json();
-      } catch (err) {}
-      return mockStore.getAnnouncements();
-    },
+    getAnnouncements: async () =>
+      requestWithFallback(`${API_BASE_URL}/admin/announcements`, {}, () => mockStore.getAnnouncements()),
     createAnnouncement: async (annData) => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/admin/announcements`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(annData),
-        });
-        if (res.ok) return await res.json();
-      } catch (err) {}
-      const anns = mockStore.getAnnouncements();
-      const newAnn = { id: Date.now(), ...annData, postedAt: new Date().toISOString() };
-      anns.unshift(newAnn);
-      mockStore.setAnnouncements(anns);
-      return newAnn;
+      return requestWithFallback(
+        `${API_BASE_URL}/admin/announcements`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(annData) },
+        () => {
+          const anns = mockStore.getAnnouncements();
+          const newAnn = { id: Date.now(), ...annData, postedAt: new Date().toISOString() };
+          anns.unshift(newAnn);
+          mockStore.setAnnouncements(anns);
+          return newAnn;
+        }
+      );
     },
     deleteAnnouncement: async (id) => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/admin/announcements/${id}`, { method: 'DELETE' });
-        if (res.ok) return true;
-      } catch (err) {}
-      const anns = mockStore.getAnnouncements().filter((a) => a.id !== Number(id));
-      mockStore.setAnnouncements(anns);
-      return true;
+      return requestWithFallback(
+        `${API_BASE_URL}/admin/announcements/${id}`,
+        { method: 'DELETE' },
+        () => {
+          const anns = mockStore.getAnnouncements().filter((a) => Number(a.id) !== Number(id));
+          mockStore.setAnnouncements(anns);
+          return true;
+        }
+      );
     },
 
     // Bus Schedules
-    getSchedules: async () => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/admin/schedules`);
-        if (res.ok) return await res.json();
-      } catch (err) {}
-      return mockStore.getSchedules();
-    },
+    getSchedules: async () =>
+      requestWithFallback(`${API_BASE_URL}/admin/schedules`, {}, () => mockStore.getSchedules()),
     saveSchedule: async (scheduleData) => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/admin/schedules`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(scheduleData),
-        });
-        if (res.ok) return await res.json();
-      } catch (err) {}
-      const scheds = mockStore.getSchedules();
-      const newSched = { id: Date.now(), ...scheduleData };
-      scheds.push(newSched);
-      mockStore.setSchedules(scheds);
-      return newSched;
+      return requestWithFallback(
+        `${API_BASE_URL}/admin/schedules`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(scheduleData) },
+        () => {
+          const scheds = mockStore.getSchedules();
+          const saved = upsertMockItem(scheds, scheduleData);
+          mockStore.setSchedules(scheds);
+          return saved;
+        }
+      );
     },
     deleteSchedule: async (id) => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/admin/schedules/${id}`, { method: 'DELETE' });
-        if (res.ok) return true;
-      } catch (err) {}
-      const scheds = mockStore.getSchedules().filter((s) => s.id !== Number(id));
-      mockStore.setSchedules(scheds);
-      return true;
+      return requestWithFallback(
+        `${API_BASE_URL}/admin/schedules/${id}`,
+        { method: 'DELETE' },
+        () => {
+          const scheds = mockStore.getSchedules().filter((s) => Number(s.id) !== Number(id));
+          mockStore.setSchedules(scheds);
+          return true;
+        }
+      );
     },
   },
 };

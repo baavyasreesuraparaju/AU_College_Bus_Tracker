@@ -10,4 +10,5 @@ import java.util.List;
 public interface BusScheduleRepository extends JpaRepository<BusSchedule, Long> {
     List<BusSchedule> findByScheduleType(String scheduleType);
     List<BusSchedule> findByBusId(Long busId);
+    void deleteByBusId(Long busId);
 }

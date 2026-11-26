@@ -1,5 +1,7 @@
 package com.college.bustracker.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
+
 public class BusDTO {
     private Long id;
     private String busNumber;
@@ -7,7 +9,9 @@ public class BusDTO {
     private String routeName;
     private Integer seatingCapacity;
     private String status;
+    @JsonAlias("driverId")
     private Long assignedDriverId;
+    @JsonAlias("driverName")
     private String assignedDriverName;
 
     public BusDTO() {}

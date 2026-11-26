@@ -50,7 +50,7 @@ public class DataLoader {
                 return userRepository.save(d);
             });
 
-            // Seed Buses if table is empty or missing details
+            // Seed Buses if table is empty, or ensure default fleet driver alignment
             if (busRepository.count() == 0) {
                 Bus b1 = new Bus("101", "TS 08 UB 1001", "Uppal – Narapally – Anurag University", 52, "Active", driver1);
                 Bus b2 = new Bus("102", "TS 08 UB 1002", "ECIL – Kushaiguda – Nagaram – Rampally – Anurag University", 52, "Active", driver3);
@@ -59,20 +59,40 @@ public class DataLoader {
                 busRepository.save(b2);
                 busRepository.save(b3);
             } else {
-                // Ensure correct driver assignments to each bus
+                // Ensure default buses 101, 102, 103 align with their correct official drivers
                 busRepository.findByBusNumber("101").ifPresent(b1 -> {
                     b1.setAssignedDriver(driver1);
+                    b1.setRouteName("Uppal – Narapally – Anurag University");
                     busRepository.save(b1);
                 });
                 busRepository.findByBusNumber("102").ifPresent(b2 -> {
                     b2.setAssignedDriver(driver3);
+                    b2.setRouteName("ECIL – Kushaiguda – Nagaram – Rampally – Anurag University");
                     busRepository.save(b2);
                 });
                 busRepository.findByBusNumber("103").ifPresent(b3 -> {
                     b3.setAssignedDriver(driver2);
+                    b3.setRouteName("Secunderabad – Tarnaka – Habsiguda – Anurag University");
                     busRepository.save(b3);
                 });
             }
+
+            // Also set selectedBusId on default driver accounts for clean two-way mapping
+            busRepository.findByBusNumber("101").ifPresent(b1 -> {
+                driver1.setSelectedBusId(b1.getId());
+                driver1.setAssignedRoute(b1.getRouteName());
+                userRepository.save(driver1);
+            });
+            busRepository.findByBusNumber("102").ifPresent(b2 -> {
+                driver3.setSelectedBusId(b2.getId());
+                driver3.setAssignedRoute(b2.getRouteName());
+                userRepository.save(driver3);
+            });
+            busRepository.findByBusNumber("103").ifPresent(b3 -> {
+                driver2.setSelectedBusId(b3.getId());
+                driver2.setAssignedRoute(b3.getRouteName());
+                userRepository.save(driver2);
+            });
 
             // Seed Students
             Bus bus101 = busRepository.findByBusNumber("101").orElse(null);
