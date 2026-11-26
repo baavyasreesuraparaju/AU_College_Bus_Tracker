@@ -47,7 +47,11 @@ public class AdminService {
     public AdminSummaryResponse getSummary() {
         LocalDateTime cutoff = LocalDateTime.now().minusHours(2);
         long totalBuses = busRepository.count();
-        long activeBuses = busRepository.findAll().stream().filter(b -> "Active".equalsIgnoreCase(b.getStatus())).count();
+        long activeBuses = tripRepository.findAll().stream()
+                .filter(t -> "ACTIVE".equalsIgnoreCase(t.getStatus()))
+                .map(t -> t.getBus().getId())
+                .distinct()
+                .count();
         long availableDrivers = userRepository.findByRole("DRIVER").size();
         long delayedBuses = busRepository.findAll().stream().filter(b -> "Delayed".equalsIgnoreCase(b.getStatus())).count();
         long totalStudents = userRepository.findByRole("STUDENT").size();

@@ -53,18 +53,24 @@ public class DataLoader {
             // Seed Buses if table is empty or missing details
             if (busRepository.count() == 0) {
                 Bus b1 = new Bus("101", "TS 08 UB 1001", "Uppal – Narapally – Anurag University", 52, "Active", driver1);
-                Bus b2 = new Bus("102", "TS 08 UB 1002", "ECIL – Kushaiguda – Nagaram – Rampally – Anurag University", 52, "Active", driver2);
-                Bus b3 = new Bus("103", "TS 08 UB 1003", "Secunderabad – Tarnaka – Habsiguda – Anurag University", 50, "Active", driver3);
+                Bus b2 = new Bus("102", "TS 08 UB 1002", "ECIL – Kushaiguda – Nagaram – Rampally – Anurag University", 52, "Active", driver3);
+                Bus b3 = new Bus("103", "TS 08 UB 1003", "Secunderabad – Tarnaka – Habsiguda – Anurag University", 50, "Active", driver2);
                 busRepository.save(b1);
                 busRepository.save(b2);
                 busRepository.save(b3);
             } else {
-                // Ensure bus 103 is assigned to driver3 if unassigned
+                // Ensure correct driver assignments to each bus
+                busRepository.findByBusNumber("101").ifPresent(b1 -> {
+                    b1.setAssignedDriver(driver1);
+                    busRepository.save(b1);
+                });
+                busRepository.findByBusNumber("102").ifPresent(b2 -> {
+                    b2.setAssignedDriver(driver3);
+                    busRepository.save(b2);
+                });
                 busRepository.findByBusNumber("103").ifPresent(b3 -> {
-                    if (b3.getAssignedDriver() == null) {
-                        b3.setAssignedDriver(driver3);
-                        busRepository.save(b3);
-                    }
+                    b3.setAssignedDriver(driver2);
+                    busRepository.save(b3);
                 });
             }
 

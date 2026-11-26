@@ -19,9 +19,9 @@ const INITIAL_USERS = [
 ];
 
 const INITIAL_BUSES = [
-  { id: 1, busNumber: '101', driverName: 'MuthuRaj', driverUsername: 'driver1', registrationNumber: 'TS 08 UB 1001', routeName: 'Uppal – Narapally – Anurag University', totalSeats: 52, status: 'Active' },
-  { id: 2, busNumber: '102', driverName: 'Ramesh', driverUsername: 'driver3', registrationNumber: 'TS 08 UB 1002', routeName: 'ECIL – Kushaiguda – Nagaram – Rampally – Anurag University', totalSeats: 52, status: 'Active' },
-  { id: 3, busNumber: '103', driverName: 'Seenu', driverUsername: 'driver2', registrationNumber: 'TS 08 UB 1003', routeName: 'Secunderabad – Tarnaka – Habsiguda – Anurag University', totalSeats: 50, status: 'Active' },
+  { id: 1, busNumber: '101', driverId: 2, driverName: 'MuthuRaj', driverUsername: 'driver1', registrationNumber: 'TS 08 UB 1001', routeName: 'Uppal – Narapally – Anurag University', totalSeats: 52, status: 'Active' },
+  { id: 2, busNumber: '102', driverId: 4, driverName: 'Ramesh', driverUsername: 'driver3', registrationNumber: 'TS 08 UB 1002', routeName: 'ECIL – Kushaiguda – Nagaram – Rampally – Anurag University', totalSeats: 52, status: 'Active' },
+  { id: 3, busNumber: '103', driverId: 3, driverName: 'Seenu', driverUsername: 'driver2', registrationNumber: 'TS 08 UB 1003', routeName: 'Secunderabad – Tarnaka – Habsiguda – Anurag University', totalSeats: 50, status: 'Active' },
 ];
 
 function getStored(key, defaultVal) {

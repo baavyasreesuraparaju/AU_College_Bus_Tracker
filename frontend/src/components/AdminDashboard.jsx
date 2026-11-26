@@ -215,13 +215,17 @@ export default function AdminDashboard({ user, onLogout }) {
       setBuses(normalizedBuses);
 
       const normalizedDrivers = (dList || []).map((d) => {
-        const assignedBus = (normalizedBuses || []).find((b) => b.driverId === d.id) ||
-                            (normalizedBuses || []).find((b) => b.id === (d.selectedBusId || d.busId));
+        const assignedBus = (normalizedBuses || []).find((b) => 
+          (b.driverId && String(b.driverId) === String(d.id)) ||
+          (b.driverUsername && b.driverUsername.toLowerCase() === (d.username || '').toLowerCase()) ||
+          (b.driverName && d.name && b.driverName.toLowerCase().includes(d.name.toLowerCase())) ||
+          (d.assignedRoute && b.routeName && b.routeName.toLowerCase() === d.assignedRoute.toLowerCase())
+        );
         return {
           ...d,
-          busId: d.selectedBusId || (assignedBus ? assignedBus.id : null),
-          assignedBusNumber: d.selectedBusNumber || (assignedBus ? assignedBus.busNumber : null),
-          assignedRoute: d.assignedRoute || (assignedBus ? assignedBus.routeName : null)
+          busId: assignedBus ? assignedBus.id : (d.selectedBusId || d.busId || null),
+          assignedBusNumber: assignedBus ? assignedBus.busNumber : (d.selectedBusNumber || null),
+          assignedRoute: assignedBus ? assignedBus.routeName : (d.assignedRoute || null)
         };
       });
       setDrivers(normalizedDrivers);
@@ -956,9 +960,11 @@ export default function AdminDashboard({ user, onLogout }) {
                   <div className="metric-icon">🟢</div>
                   <div className="metric-data">
                     <span className="metric-label">Active Buses</span>
-                    <h2 className="metric-value">{summary.activeBuses}</h2>
+                    <h2 className="metric-value">
+                      {Object.values(liveLocations).filter((l) => l && l.active).length}
+                    </h2>
                   </div>
-                  <div className="metric-foot">Operational today</div>
+                  <div className="metric-foot">Currently running on road</div>
                 </div>
 
                 <div className="metric-card metric-drivers">
