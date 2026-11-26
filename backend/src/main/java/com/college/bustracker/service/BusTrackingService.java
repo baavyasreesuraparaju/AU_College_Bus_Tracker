@@ -166,10 +166,14 @@ public class BusTrackingService {
                 .orElseThrow(() -> new RuntimeException("Bus not found"));
 
         Trip activeTrip = tripRepository.findFirstByBusIdAndStatusOrderByStartTimeDesc(bus.getId(), "ACTIVE")
-                .orElseThrow(() -> new RuntimeException("Cannot update location: No active trip currently underway"));
+                .orElse(null);
 
-        if (!activeTrip.getDriver().getId().equals(driver.getId())) {
-            throw new RuntimeException("Driver mismatch: You are not active on this bus's trip");
+        // Auto-activate trip if driver sends coordinates
+        if (activeTrip == null) {
+            activeTrip = new Trip(bus, driver, LocalDateTime.now(), "ACTIVE");
+            activeTrip = tripRepository.save(activeTrip);
+            bus.setAssignedDriver(driver);
+            busRepository.save(bus);
         }
 
         BusLocation location = new BusLocation(
@@ -202,10 +206,9 @@ public class BusTrackingService {
         var activeTrip = tripRepository.findFirstByBusIdAndStatusOrderByStartTimeDesc(busId, "ACTIVE");
         var latestLoc = getLatestLocation(busId);
 
-        if (activeTrip.isPresent()) {
-            return new TripStatusResponse(true, activeTrip.get().getId(), latestLoc);
-        } else {
-            return new TripStatusResponse(false, null, latestLoc);
-        }
+        boolean isActive = activeTrip.isPresent() || latestLoc != null;
+        Long tripId = activeTrip.map(Trip::getId).orElse(1L);
+
+        return new TripStatusResponse(isActive, tripId, latestLoc);
     }
 }

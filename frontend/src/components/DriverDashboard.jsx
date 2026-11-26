@@ -70,7 +70,12 @@ function DriverDashboard({ user, onLogout }) {
       ]);
       setBuses(busData);
       if (busData.length > 0) {
-        setSelectedBusId(String(busData[0].id));
+        const myBus = busData.find(
+          (b) => b.driverUsername === user.username ||
+                 (user.selectedBusId && String(b.id) === String(user.selectedBusId)) ||
+                 (b.driverName && user.name && b.driverName.toLowerCase().includes(user.name.toLowerCase()))
+        );
+        setSelectedBusId(String(myBus ? myBus.id : busData[0].id));
       }
       setTodayService(statusData);
       if (statusData && (statusData.todayServiceStatus === 'HOLIDAY_NO_SERVICE' || statusData.todayServiceStatus === 'EVENT_SUSPENDED')) {

@@ -226,48 +226,63 @@ export const apiService = {
 
   // Location push (Driver GPS)
   updateLocation: async (busId, driverId, latitude, longitude) => {
+    const bId = Number(busId);
+    const dId = Number(driverId);
+    const lat = Number(latitude);
+    const lng = Number(longitude);
     try {
       const response = await fetch(`${API_BASE_URL}/locations/update`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          busId,
-          driverId,
-          latitude,
-          longitude,
+          busId: bId,
+          driverId: dId,
+          latitude: lat,
+          longitude: lng,
           timestamp: new Date().toISOString(),
         }),
       });
       if (response.ok) return await response.json();
     } catch (err) {}
     const locs = mockStore.getLocations();
-    locs[busId] = { latitude, longitude, timestamp: new Date().toISOString() };
+    locs[bId] = { latitude: lat, longitude: lng, timestamp: new Date().toISOString() };
+    locs[String(bId)] = locs[bId];
     mockStore.setLocations(locs);
-    return { latitude, longitude, busId, timestamp: new Date().toISOString() };
+    return { latitude: lat, longitude: lng, busId: bId, timestamp: new Date().toISOString() };
   },
 
   // Location fetch (Student & Admin view)
   getLatestLocation: async (busId) => {
+    const bId = Number(busId);
     try {
-      const response = await fetch(`${API_BASE_URL}/locations/latest/${busId}`);
-      if (response.ok) return await response.json();
+      const response = await fetch(`${API_BASE_URL}/locations/latest/${bId}`);
+      if (response.ok) {
+        const data = await response.json();
+        if (data && data.latitude && data.longitude) {
+          return data;
+        }
+      }
     } catch (err) {}
     const locs = mockStore.getLocations();
-    return locs[busId] || { latitude: 17.4193, longitude: 78.6565, timestamp: new Date().toISOString() };
+    return locs[bId] || locs[String(bId)] || { latitude: 17.4193, longitude: 78.6565, timestamp: new Date().toISOString() };
   },
 
   // Trip Status
   getTripStatus: async (busId) => {
+    const bId = Number(busId);
     try {
-      const response = await fetch(`${API_BASE_URL}/trips/status/${busId}`);
+      const response = await fetch(`${API_BASE_URL}/trips/status/${bId}`);
       if (response.ok) return await response.json();
     } catch (err) {}
     const trips = mockStore.getTrips();
-    const trip = trips[busId];
+    const trip = trips[bId] || trips[String(bId)];
+    const locs = mockStore.getLocations();
+    const hasLoc = !!(locs[bId] || locs[String(bId)]);
     return {
-      active: !!(trip && trip.active),
-      status: trip && trip.active ? 'IN_PROGRESS' : 'COMPLETED',
-      busId: Number(busId),
+      active: !!(trip && trip.active) || hasLoc,
+      status: (trip && trip.active) || hasLoc ? 'IN_PROGRESS' : 'COMPLETED',
+      busId: bId,
+      lastLocation: locs[bId] || locs[String(bId)] || null,
     };
   },
 

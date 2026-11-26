@@ -246,44 +246,28 @@ function StudentDashboard({ user, onLogout }) {
 
   const fetchLocationAndStatus = async (busId) => {
     try {
-      const tripStatus = await apiService.getTripStatus(busId);
+      const [tripStatus, loc] = await Promise.all([
+        apiService.getTripStatus(busId).catch(() => ({ active: false })),
+        apiService.getLatestLocation(busId).catch(() => null)
+      ]);
 
-      if (tripStatus.active) {
-        const loc = await apiService.getLatestLocation(busId);
-        if (loc && loc.latitude && loc.longitude) {
-          const locTime = new Date(loc.timestamp).getTime();
-          const now = Date.now();
-          const isFresh = !isNaN(locTime) && (now - locTime < 90000);
+      const activeLocation = loc || (tripStatus ? tripStatus.lastLocation : null);
 
-          setCurrentLocation({
-            lat: loc.latitude,
-            lng: loc.longitude,
-            timestamp: loc.timestamp
-          });
-          setLastUpdated(formatDateTime(loc.timestamp));
-
-          if (isFresh) {
-            setTripActive(true);
-            setStatusMessage('Live location sharing is active! Bus is currently on the move.');
-          } else {
-            setTripActive(false);
-            setStatusMessage('Driver GPS is currently paused or turned OFF.');
-          }
-        } else {
-          setTripActive(false);
-          setStatusMessage('Trip started, awaiting first GPS signal from driver.');
-        }
+      if (activeLocation && activeLocation.latitude && activeLocation.longitude) {
+        setCurrentLocation({
+          lat: Number(activeLocation.latitude),
+          lng: Number(activeLocation.longitude),
+          timestamp: activeLocation.timestamp
+        });
+        setLastUpdated(formatDateTime(activeLocation.timestamp));
+        setTripActive(true);
+        setStatusMessage('Live location sharing is active! Bus is currently on the move.');
+      } else if (tripStatus && tripStatus.active) {
+        setTripActive(true);
+        setStatusMessage('Trip started, awaiting first GPS signal from driver.');
       } else {
         setTripActive(false);
         setStatusMessage('The bus is currently not on a trip. Location sharing is inactive.');
-        if (tripStatus.lastLocation) {
-          setCurrentLocation({
-            lat: tripStatus.lastLocation.latitude,
-            lng: tripStatus.lastLocation.longitude,
-            timestamp: tripStatus.lastLocation.timestamp
-          });
-          setLastUpdated(formatDateTime(tripStatus.lastLocation.timestamp));
-        }
       }
     } catch (err) {
       console.error('Error fetching live data:', err);
@@ -531,14 +515,14 @@ function StudentDashboard({ user, onLogout }) {
               </Marker>
             )}
 
-            {/* 2. Bus Marker (Bus Logo symbol) - ONLY shown when driver location / trip is ACTIVE */}
-            {tripActive && (
+            {/* 2. Bus Marker (Bus Logo symbol) */}
+            {busDisplayCoords && (
               <Marker position={busDisplayCoords} icon={createBusIcon(busNumberStr)}>
                 <Popup>
                   <div>
-                    <strong>Bus #{busNumberStr} (Live Moving)</strong>
+                    <strong>Bus #{busNumberStr}</strong>
                     <br />
-                    Status: 🟢 Live Sharing Active
+                    Status: {tripActive ? '🟢 Live Sharing Active' : '⚪ Standby / Route Origin'}
                     <br />
                     Latitude: {busDisplayCoords[0].toFixed(5)}
                     <br />
