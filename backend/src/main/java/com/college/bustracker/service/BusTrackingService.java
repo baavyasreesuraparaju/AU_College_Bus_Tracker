@@ -206,8 +206,8 @@ public class BusTrackingService {
         var activeTrip = tripRepository.findFirstByBusIdAndStatusOrderByStartTimeDesc(busId, "ACTIVE");
         var latestLoc = getLatestLocation(busId);
 
-        boolean isActive = activeTrip.isPresent() || latestLoc != null;
-        Long tripId = activeTrip.map(Trip::getId).orElse(1L);
+        boolean isActive = activeTrip.isPresent();
+        Long tripId = activeTrip.map(Trip::getId).orElse(null);
 
         return new TripStatusResponse(isActive, tripId, latestLoc);
     }

@@ -55,11 +55,7 @@ const mockStore = {
   setBuses: (buses) => setStored('au_buses', buses),
   getTrips: () => getStored('au_trips', {}),
   setTrips: (trips) => setStored('au_trips', trips),
-  getLocations: () => getStored('au_locations', {
-    1: { latitude: 17.4120, longitude: 78.5830, timestamp: new Date().toISOString() },
-    2: { latitude: 17.4760, longitude: 78.5660, timestamp: new Date().toISOString() },
-    3: { latitude: 17.4285, longitude: 78.5307, timestamp: new Date().toISOString() },
-  }),
+  getLocations: () => getStored('au_locations', {}),
   setLocations: (locs) => setStored('au_locations', locs),
   getDelays: () => getStored('au_delays', []),
   setDelays: (delays) => setStored('au_delays', delays),
@@ -277,10 +273,10 @@ export const apiService = {
     const trips = mockStore.getTrips();
     const trip = trips[bId] || trips[String(bId)];
     const locs = mockStore.getLocations();
-    const hasLoc = !!(locs[bId] || locs[String(bId)]);
+    const isLive = !!(trip && trip.active);
     return {
-      active: !!(trip && trip.active) || hasLoc,
-      status: (trip && trip.active) || hasLoc ? 'IN_PROGRESS' : 'COMPLETED',
+      active: isLive,
+      status: isLive ? 'IN_PROGRESS' : 'COMPLETED',
       busId: bId,
       lastLocation: locs[bId] || locs[String(bId)] || null,
     };

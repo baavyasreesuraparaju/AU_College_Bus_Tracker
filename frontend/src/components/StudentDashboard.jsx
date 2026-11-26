@@ -544,14 +544,14 @@ function StudentDashboard({ user, onLogout }) {
               </Marker>
             )}
 
-            {/* 2. Bus Marker (Bus Logo symbol) */}
-            {busDisplayCoords && (
+            {/* 2. Bus Marker (Bus Logo symbol) - Only shown when bus is actively streaming */}
+            {tripActive && busDisplayCoords && (
               <Marker position={busDisplayCoords} icon={createBusIcon(busNumberStr)}>
                 <Popup>
                   <div>
                     <strong>Bus #{busNumberStr}</strong>
                     <br />
-                    Status: {tripActive ? '🟢 Live Sharing Active' : '⚪ Standby / Route Origin'}
+                    Status: 🟢 Live Sharing Active
                     <br />
                     Latitude: {busDisplayCoords[0].toFixed(5)}
                     <br />

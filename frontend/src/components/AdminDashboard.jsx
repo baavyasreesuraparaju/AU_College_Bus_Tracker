@@ -1359,11 +1359,14 @@ export default function AdminDashboard({ user, onLogout }) {
                     value={selectedMapBusId || (buses[0] ? buses[0].id : '')}
                     onChange={(e) => setSelectedMapBusId(e.target.value)}
                   >
-                    {buses.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        Bus #{b.busNumber} — {b.routeName || 'College Route'} ({b.status})
-                      </option>
-                    ))}
+                    {buses.map((b) => {
+                      const isLive = liveLocations[b.id] && liveLocations[b.id].active;
+                      return (
+                        <option key={b.id} value={b.id}>
+                          Bus #{b.busNumber} — {b.routeName || 'College Route'} ({isLive ? 'ACTIVE' : 'INACTIVE'})
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
 
@@ -1372,13 +1375,9 @@ export default function AdminDashboard({ user, onLogout }) {
                     <span className="indicator-live">
                       <span className="dot pulse"></span> Live GPS Streaming from Driver
                     </span>
-                  ) : activeMapLoc ? (
-                    <span className="indicator-paused">
-                      ⏸️ Driver GPS Inactive (Showing Last Known Position)
-                    </span>
                   ) : (
                     <span className="indicator-none">
-                      ⚠️ No GPS Updates Received Yet (Showing Route Depot)
+                      ⚪ Driver GPS Offline / Inactive
                     </span>
                   )}
                 </div>
@@ -1400,14 +1399,24 @@ export default function AdminDashboard({ user, onLogout }) {
                   </div>
                   <div className="detail-item">
                     <span className="label">Current Status</span>
-                    <strong>{getStatusBadge(activeMapBus.status)}</strong>
+                    <strong>
+                      {activeMapLoc && activeMapLoc.active ? (
+                        <span className="badge badge-success" style={{ color: '#16a34a', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                          <span className="dot pulse" style={{ width: '8px', height: '8px', background: '#16a34a', borderRadius: '50%' }}></span> Active
+                        </span>
+                      ) : (
+                        <span className="badge badge-secondary" style={{ color: '#64748b' }}>
+                          ⚪ Inactive
+                        </span>
+                      )}
+                    </strong>
                   </div>
                   <div className="detail-item">
                     <span className="label">Last Location Received</span>
                     <strong>
-                      {activeMapLoc
+                      {activeMapLoc && activeMapLoc.active && activeMapLoc.timestamp
                         ? new Date(activeMapLoc.timestamp).toLocaleTimeString()
-                        : 'No Data'}
+                        : 'No Active Stream'}
                     </strong>
                   </div>
                 </div>
@@ -1452,11 +1461,11 @@ export default function AdminDashboard({ user, onLogout }) {
                       </Marker>
                     ))}
 
-                  {/* Active Bus Live Pin */}
-                  {activeMapLoc && (
+                  {/* Active Bus Live Pin - ONLY when driver is actively streaming */}
+                  {activeMapLoc && activeMapLoc.active && (
                     <Marker
                       position={[activeMapLoc.lat, activeMapLoc.lng]}
-                      icon={createBusPin(activeMapBus.busNumber, activeMapBus.status)}
+                      icon={createBusPin(activeMapBus.busNumber, 'Active')}
                     >
                       <Popup>
                         <strong>Bus #{activeMapBus.busNumber}</strong>
