@@ -89,7 +89,7 @@ function Login({ onLoginSuccess }) {
         const data = await apiService.login(username, password, role, busToPass);
         onLoginSuccess(data);
       } catch (err) {
-        setError(err.message || 'Invalid credentials or role');
+        setError(err.message || 'Invalid credentials');
       } finally {
         setLoading(false);
       }
