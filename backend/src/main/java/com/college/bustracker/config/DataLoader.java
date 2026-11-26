@@ -69,9 +69,16 @@ public class DataLoader {
             }
 
             // Seed Students
+            Bus bus101 = busRepository.findByBusNumber("101").orElse(null);
             Bus bus102 = busRepository.findByBusNumber("102").orElse(null);
             Bus bus103 = busRepository.findByBusNumber("103").orElse(null);
 
+            if (userRepository.findByUsername("baavya").isEmpty()) {
+                User baavya = new User("baavya", "student123", "Baavya", "STUDENT", bus101 != null ? bus101.getId() : null);
+                baavya.setRollNumber("22H61A0500");
+                baavya.setPhoneNumber("9848001122");
+                userRepository.save(baavya);
+            }
             if (userRepository.findByUsername("alex").isEmpty()) {
                 User alex = new User("alex", "student123", "Alex Johnson", "STUDENT", bus102 != null ? bus102.getId() : null);
                 alex.setRollNumber("22H61A0501");

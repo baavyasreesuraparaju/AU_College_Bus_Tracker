@@ -11,10 +11,11 @@ const INITIAL_USERS = [
   { id: 2, username: 'driver1', password: 'driver123', name: 'MuthuRaj', role: 'DRIVER', selectedBusId: 1, phoneNumber: '9848123456', assignedRoute: 'Uppal – Narapally – Anurag University' },
   { id: 3, username: 'driver2', password: 'driver123', name: 'Seenu', role: 'DRIVER', selectedBusId: 3, phoneNumber: '9848654321', assignedRoute: 'Secunderabad – Tarnaka – Habsiguda – Anurag University' },
   { id: 4, username: 'driver3', password: 'driver123', name: 'Ramesh', role: 'DRIVER', selectedBusId: 2, phoneNumber: '9848999888', assignedRoute: 'ECIL – Kushaiguda – Nagaram – Rampally – Anurag University' },
-  { id: 5, username: 'alex', password: 'student123', name: 'Alex Johnson', role: 'STUDENT', selectedBusId: 2, rollNumber: '22H61A0501', phoneNumber: '9848112233' },
-  { id: 6, username: 'student1', password: 'student123', name: 'Alex Johnson', role: 'STUDENT', selectedBusId: 2, rollNumber: '22H61A0501', phoneNumber: '9848112233' },
-  { id: 7, username: 'priya', password: 'student123', name: 'Priya Sharma', role: 'STUDENT', selectedBusId: 3, rollNumber: '22H61A0502', phoneNumber: '9848334455' },
-  { id: 8, username: 'student2', password: 'student123', name: 'Priya Sharma', role: 'STUDENT', selectedBusId: 3, rollNumber: '22H61A0502', phoneNumber: '9848334455' },
+  { id: 5, username: 'baavya', password: 'student123', name: 'Baavya', role: 'STUDENT', selectedBusId: 1, rollNumber: '22H61A0500', phoneNumber: '9848001122' },
+  { id: 6, username: 'alex', password: 'student123', name: 'Alex Johnson', role: 'STUDENT', selectedBusId: 2, rollNumber: '22H61A0501', phoneNumber: '9848112233' },
+  { id: 7, username: 'student1', password: 'student123', name: 'Alex Johnson', role: 'STUDENT', selectedBusId: 2, rollNumber: '22H61A0501', phoneNumber: '9848112233' },
+  { id: 8, username: 'priya', password: 'student123', name: 'Priya Sharma', role: 'STUDENT', selectedBusId: 3, rollNumber: '22H61A0502', phoneNumber: '9848334455' },
+  { id: 9, username: 'student2', password: 'student123', name: 'Priya Sharma', role: 'STUDENT', selectedBusId: 3, rollNumber: '22H61A0502', phoneNumber: '9848334455' },
 ];
 
 const INITIAL_BUSES = [
@@ -84,7 +85,7 @@ export const apiService = {
     let effectiveRole = role ? role.toUpperCase() : 'STUDENT';
     if (cleanUser.toLowerCase() === 'admin') effectiveRole = 'ADMIN';
     else if (cleanUser.toLowerCase().startsWith('driver')) effectiveRole = 'DRIVER';
-    else if (cleanUser.toLowerCase() === 'alex' || cleanUser.toLowerCase() === 'priya' || cleanUser.toLowerCase().startsWith('student')) effectiveRole = 'STUDENT';
+    else if (cleanUser.toLowerCase() === 'baavya' || cleanUser.toLowerCase() === 'alex' || cleanUser.toLowerCase() === 'priya' || cleanUser.toLowerCase().startsWith('student')) effectiveRole = 'STUDENT';
 
     // 1. Try Live Backend First
     try {
