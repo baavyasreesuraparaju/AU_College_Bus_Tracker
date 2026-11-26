@@ -68,6 +68,35 @@ public class DataLoader {
                 });
             }
 
+            // Seed Students
+            Bus bus102 = busRepository.findByBusNumber("102").orElse(null);
+            Bus bus103 = busRepository.findByBusNumber("103").orElse(null);
+
+            if (userRepository.findByUsername("alex").isEmpty()) {
+                User alex = new User("alex", "student123", "Alex Johnson", "STUDENT", bus102 != null ? bus102.getId() : null);
+                alex.setRollNumber("22H61A0501");
+                alex.setPhoneNumber("9848112233");
+                userRepository.save(alex);
+            }
+            if (userRepository.findByUsername("student1").isEmpty()) {
+                User s1 = new User("student1", "student123", "Alex Johnson", "STUDENT", bus102 != null ? bus102.getId() : null);
+                s1.setRollNumber("22H61A0501");
+                s1.setPhoneNumber("9848112233");
+                userRepository.save(s1);
+            }
+            if (userRepository.findByUsername("priya").isEmpty()) {
+                User priya = new User("priya", "student123", "Priya Sharma", "STUDENT", bus103 != null ? bus103.getId() : null);
+                priya.setRollNumber("22H61A0502");
+                priya.setPhoneNumber("9848334455");
+                userRepository.save(priya);
+            }
+            if (userRepository.findByUsername("student2").isEmpty()) {
+                User s2 = new User("student2", "student123", "Priya Sharma", "STUDENT", bus103 != null ? bus103.getId() : null);
+                s2.setRollNumber("22H61A0502");
+                s2.setPhoneNumber("9848334455");
+                userRepository.save(s2);
+            }
+
             // Seed Anurag University Almanac 2025-26 official holidays
             if (holidayRepository.findByHolidayDate(LocalDate.of(2025, 9, 28)).isEmpty()) {
                 holidayRepository.save(new Holiday(

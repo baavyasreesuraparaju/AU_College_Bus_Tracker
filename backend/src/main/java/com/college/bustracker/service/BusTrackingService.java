@@ -44,17 +44,9 @@ public class BusTrackingService {
             throw new RuntimeException("Invalid credentials or role");
         }
 
-        // If student, enforce that they select their registered bus
+        // If student, assign or update their selected bus
         if ("STUDENT".equalsIgnoreCase(user.getRole())) {
-            if (user.getSelectedBusId() != null) {
-                // If user already registered with a bus and selected a different bus during login
-                if (request.getSelectedBusId() != null && !user.getSelectedBusId().equals(request.getSelectedBusId())) {
-                    Bus registeredBus = busRepository.findById(user.getSelectedBusId()).orElse(null);
-                    String busLabel = registeredBus != null ? "Bus #" + registeredBus.getBusNumber() : "Bus ID " + user.getSelectedBusId();
-                    throw new RuntimeException("Wrong bus route selected! You are registered for " + busLabel + ".");
-                }
-            } else if (request.getSelectedBusId() != null) {
-                // First-time assignment if not already set
+            if (request.getSelectedBusId() != null) {
                 user.setSelectedBusId(request.getSelectedBusId());
                 userRepository.save(user);
             }
