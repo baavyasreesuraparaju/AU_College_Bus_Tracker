@@ -40,7 +40,16 @@ function setStored(key, val) {
 }
 
 const mockStore = {
-  getUsers: () => getStored('au_users', INITIAL_USERS),
+  getUsers: () => {
+    const stored = getStored('au_users', []);
+    const merged = [...INITIAL_USERS];
+    stored.forEach((su) => {
+      if (!merged.some((mu) => mu.username.toLowerCase() === su.username.toLowerCase())) {
+        merged.push(su);
+      }
+    });
+    return merged;
+  },
   setUsers: (users) => setStored('au_users', users),
   getBuses: () => getStored('au_buses', INITIAL_BUSES),
   setBuses: (buses) => setStored('au_buses', buses),
@@ -123,7 +132,7 @@ export const apiService = {
       };
     }
 
-    throw new Error('Invalid credentials. Use admin / admin123 (Admin), driver1 / driver123 (Driver), or alex / student123 (Student)');
+    throw new Error('Invalid credentials');
   },
 
   register: async (username, password, name, role = 'STUDENT', selectedBusId = null) => {
