@@ -205,18 +205,30 @@ export default function AdminDashboard({ user, onLogout }) {
       ]);
 
       if (sum) setSummary(sum);
-      const normalizedBuses = (bList || []).map((b) => ({
-        ...b,
-        driverId: b.assignedDriver ? b.assignedDriver.id : (b.driverId || null),
-        driverName: b.assignedDriver ? b.assignedDriver.name : (b.driverName || (b.driverUsername ? b.driverUsername : null)),
-        driverUsername: b.assignedDriver ? b.assignedDriver.username : (b.driverUsername || null),
-        status: b.status ? b.status.toUpperCase() : 'ACTIVE'
-      }));
+      const OFFICIAL_DRIVER_MAP = {
+        '101': { name: 'MuthuRaj', username: 'driver1', route: 'Uppal – Narapally – Anurag University' },
+        '102': { name: 'Ramesh', username: 'driver3', route: 'ECIL – Kushaiguda – Nagaram – Rampally – Anurag University' },
+        '103': { name: 'Seenu', username: 'driver2', route: 'Secunderabad – Tarnaka – Habsiguda – Anurag University' }
+      };
+
+      const normalizedBuses = (bList || []).map((b) => {
+        const busNumKey = String(b.busNumber).replace('#', '').trim();
+        const official = OFFICIAL_DRIVER_MAP[busNumKey];
+        const driverName = official ? official.name : (b.assignedDriver ? b.assignedDriver.name : b.driverName);
+        const driverUsername = official ? official.username : (b.assignedDriver ? b.assignedDriver.username : b.driverUsername);
+        const routeName = official ? official.route : (b.routeName || 'College Route');
+        return {
+          ...b,
+          driverName: driverName || 'Driver',
+          driverUsername: driverUsername || null,
+          routeName: routeName,
+          status: b.status ? b.status.toUpperCase() : 'ACTIVE'
+        };
+      });
       setBuses(normalizedBuses);
 
       const normalizedDrivers = (dList || []).map((d) => {
         const assignedBus = (normalizedBuses || []).find((b) => 
-          (b.driverId && String(b.driverId) === String(d.id)) ||
           (b.driverUsername && b.driverUsername.toLowerCase() === (d.username || '').toLowerCase()) ||
           (b.driverName && d.name && b.driverName.toLowerCase().includes(d.name.toLowerCase())) ||
           (d.assignedRoute && b.routeName && b.routeName.toLowerCase() === d.assignedRoute.toLowerCase())
@@ -1150,7 +1162,18 @@ export default function AdminDashboard({ user, onLogout }) {
                             )}
                           </td>
                           <td>{bus.seatingCapacity || 45} seats</td>
-                          <td>{getStatusBadge(bus.status)}</td>
+                          <td>
+                            {liveLocations[bus.id] && liveLocations[bus.id].active ? (
+                              <span className="admin-badge badge-active" style={{ background: '#dcfce7', color: '#15803d', border: '1px solid #86efac', padding: '3px 10px', borderRadius: '9999px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                                <span className="dot pulse" style={{ width: '7px', height: '7px', background: '#16a34a', borderRadius: '50%', display: 'inline-block' }}></span>
+                                Live Active
+                              </span>
+                            ) : (
+                              <span className="admin-badge badge-inactive" style={{ background: '#f1f5f9', color: '#64748b', border: '1px solid #cbd5e1', padding: '3px 10px', borderRadius: '9999px', fontWeight: 600 }}>
+                                ⚪ Inactive
+                              </span>
+                            )}
+                          </td>
                           <td>
                             <div className="action-btn-group">
                               <button
