@@ -52,7 +52,9 @@ function DriverDashboard({ user, onLogout }) {
 
   const watchIdRef = useRef(null);
   const sendIntervalRef = useRef(null);
+  const simIntervalRef = useRef(null);
   const latestPositionRef = useRef(null);
+  const [isSimulating, setIsSimulating] = useState(false);
 
   // Load buses & holiday status
   useEffect(() => {
@@ -97,6 +99,74 @@ function DriverDashboard({ user, onLogout }) {
     if (sendIntervalRef.current) {
       clearInterval(sendIntervalRef.current);
       sendIntervalRef.current = null;
+    }
+    if (simIntervalRef.current) {
+      clearInterval(simIntervalRef.current);
+      simIntervalRef.current = null;
+    }
+    setIsSimulating(false);
+  };
+
+  const handleStartSimulation = async () => {
+    if (!selectedBusId) {
+      setErrorMessage('Please select a bus first.');
+      return;
+    }
+    const activeBus = buses.find(b => String(b.id) === String(selectedBusId));
+    const route = activeBus ? getRouteForBus(activeBus.id, activeBus.busNumber) : null;
+    if (!route || !route.stops || route.stops.length === 0) {
+      setErrorMessage('No route stops found to simulate.');
+      return;
+    }
+
+    setLoading(true);
+    setErrorMessage('');
+    try {
+      cleanupTracking();
+      await apiService.startTrip(selectedBusId, user.id);
+
+      // Generate intermediate waypoints between all stops for smooth realistic movement
+      const waypoints = [];
+      for (let i = 0; i < route.stops.length - 1; i++) {
+        const s1 = route.stops[i];
+        const s2 = route.stops[i + 1];
+        const subSteps = 6;
+        for (let s = 0; s < subSteps; s++) {
+          waypoints.push({
+            lat: s1.lat + ((s2.lat - s1.lat) * s) / subSteps,
+            lng: s1.lng + ((s2.lng - s1.lng) * s) / subSteps,
+            stopName: s1.name
+          });
+        }
+      }
+      const lastStop = route.stops[route.stops.length - 1];
+      waypoints.push({ lat: lastStop.lat, lng: lastStop.lng, stopName: lastStop.name });
+
+      let stepIdx = 0;
+      const initial = waypoints[0];
+      setCurrentCoords(initial);
+      await apiService.updateLocation(selectedBusId, user.id, initial.lat, initial.lng);
+      setLastSentTime(new Date().toLocaleTimeString());
+      setIsTripActive(true);
+      setIsSimulating(true);
+      setStatusMessage('Simulated drive active: Bus is moving along designated route stops!');
+
+      simIntervalRef.current = setInterval(async () => {
+        stepIdx = (stepIdx + 1) % waypoints.length;
+        const pt = waypoints[stepIdx];
+        setCurrentCoords(pt);
+        try {
+          await apiService.updateLocation(selectedBusId, user.id, pt.lat, pt.lng);
+          setLastSentTime(new Date().toLocaleTimeString());
+          setStatusMessage(`Live Moving: passing ${pt.stopName}...`);
+        } catch (e) {
+          console.warn('Simulation update error:', e);
+        }
+      }, 3000);
+    } catch (err) {
+      setErrorMessage(err.message || 'Failed to start simulation.');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -324,15 +394,26 @@ function DriverDashboard({ user, onLogout }) {
 
           <div className="action-buttons" style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
             {!isTripActive ? (
-              <button
-                onClick={handleStartTrip}
-                disabled={loading || isHolidayBlocked}
-                className="btn-primary btn-large btn-success"
-                style={{ flex: 1, opacity: isHolidayBlocked ? 0.6 : 1, cursor: isHolidayBlocked ? 'not-allowed' : 'pointer' }}
-                title={isHolidayBlocked ? 'GPS sharing is disabled on holidays' : 'Start trip'}
-              >
-                {loading ? 'Starting...' : isHolidayBlocked ? '🔒 GPS Disabled (Holiday / Event)' : '🚀 Start Trip & Share GPS'}
-              </button>
+              <>
+                <button
+                  onClick={handleStartTrip}
+                  disabled={loading || isHolidayBlocked}
+                  className="btn-primary btn-large btn-success"
+                  style={{ flex: 1, minWidth: '180px', opacity: isHolidayBlocked ? 0.6 : 1, cursor: isHolidayBlocked ? 'not-allowed' : 'pointer' }}
+                  title={isHolidayBlocked ? 'GPS sharing is disabled on holidays' : 'Start trip'}
+                >
+                  {loading ? 'Starting...' : isHolidayBlocked ? '🔒 GPS Disabled (Holiday)' : '🚀 Start Device GPS'}
+                </button>
+                <button
+                  onClick={handleStartSimulation}
+                  disabled={loading || isHolidayBlocked}
+                  className="btn-primary btn-large"
+                  style={{ flex: 1, minWidth: '180px', background: '#0284c7', borderColor: '#0369a1' }}
+                  title="Simulate driving along route so students see the moving bus"
+                >
+                  {loading ? 'Starting...' : '▶️ Auto-Drive Simulation (Live Move)'}
+                </button>
+              </>
             ) : (
               <button
                 onClick={handleStopTrip}
@@ -340,7 +421,7 @@ function DriverDashboard({ user, onLogout }) {
                 className="btn-primary btn-large btn-danger"
                 style={{ flex: 1 }}
               >
-                {loading ? 'Stopping...' : '🛑 Stop Trip'}
+                {loading ? 'Stopping...' : isSimulating ? '🛑 Stop Simulation' : '🛑 Stop Trip'}
               </button>
             )}
 

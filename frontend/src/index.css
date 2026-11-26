@@ -321,6 +321,11 @@ body {
   justify-content: center;
 }
 
+/* Smoothly animate marker transitions as GPS coordinates update */
+.leaflet-marker-icon {
+  transition: transform 0.8s cubic-bezier(0.25, 1, 0.5, 1) !important;
+}
+
 /* Pulsing rings for live bus and student location */
 .pulse-ring-bus {
   position: absolute;

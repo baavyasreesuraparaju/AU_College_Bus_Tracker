@@ -64,26 +64,37 @@ const createStopIcon = (stopNumber, isDestination = false) => {
   });
 };
 
-// Component to dynamically fit all stops, student, and bus on the map
-function MapBoundsFitter({ stops, currentCoords, studentCoords }) {
+// Component to fit route stops ONCE when bus is selected, preserving user's manual zoom
+function MapBoundsFitter({ stops, selectedBusId }) {
   const map = useMap();
+  const fittedBusIdRef = useRef(null);
+
   useEffect(() => {
     if (!map || !stops || stops.length === 0) return;
-    const points = stops.map((s) => [s.lat, s.lng]);
-    if (currentCoords && currentCoords.lat && currentCoords.lng) {
-      points.push([currentCoords.lat, currentCoords.lng]);
-    }
-    if (studentCoords && studentCoords.lat && studentCoords.lng) {
-      points.push([studentCoords.lat, studentCoords.lng]);
-    }
+    // Fit bounds only once per route; never override user's manual zoom/pinch
+    if (fittedBusIdRef.current === String(selectedBusId)) return;
+
     try {
+      const points = stops.map((s) => [s.lat, s.lng]);
       const bounds = L.latLngBounds(points);
       map.fitBounds(bounds, { padding: [50, 50], maxZoom: 14 });
+      fittedBusIdRef.current = String(selectedBusId);
     } catch (e) {
       console.warn('Map fit bounds failed:', e);
     }
-  }, [stops, currentCoords, studentCoords, map]);
+  }, [stops, selectedBusId, map]);
 
+  return null;
+}
+
+// Controller to smoothly pan to the bus when user requests
+function MapCenterController({ centerTrigger, busCoords }) {
+  const map = useMap();
+  useEffect(() => {
+    if (centerTrigger > 0 && busCoords && busCoords[0] && busCoords[1]) {
+      map.flyTo(busCoords, Math.max(map.getZoom(), 15), { duration: 0.8 });
+    }
+  }, [centerTrigger, busCoords, map]);
   return null;
 }
 
@@ -101,6 +112,7 @@ function StudentDashboard({ user, onLogout }) {
   const [statusMessage, setStatusMessage] = useState('Tracking your registered bus live location...');
   const [announcements, setAnnouncements] = useState([]);
   const [todayService, setTodayService] = useState(null);
+  const [centerTrigger, setCenterTrigger] = useState(0);
   const pollIntervalRef = useRef(null);
 
   // Fetch buses, announcements, and today's holiday/event service status on mount
@@ -402,15 +414,27 @@ function StudentDashboard({ user, onLogout }) {
                 </span>
               )}
             </div>
-            <button 
-              onClick={handleManualRefresh} 
-              className="btn-secondary" 
-              style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '6px' }}
-              disabled={isRefreshing}
-            >
-              <span className={isRefreshing ? 'spin-icon' : ''}>🔄</span>
-              {isRefreshing ? 'Refreshing...' : 'Refresh Location'}
-            </button>
+            <div style={{ marginLeft: 'auto', display: 'flex', gap: '8px' }}>
+              <button 
+                type="button"
+                onClick={() => setCenterTrigger((prev) => prev + 1)} 
+                className="btn-secondary" 
+                style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+                title="Pan map to bus location"
+              >
+                <span>🎯</span>
+                <span>Center on Bus</span>
+              </button>
+              <button 
+                onClick={handleManualRefresh} 
+                className="btn-secondary" 
+                style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+                disabled={isRefreshing}
+              >
+                <span className={isRefreshing ? 'spin-icon' : ''}>🔄</span>
+                {isRefreshing ? 'Refreshing...' : 'Refresh Location'}
+              </button>
+            </div>
           </div>
 
           <div className="status-banner-grid">
@@ -451,14 +475,19 @@ function StudentDashboard({ user, onLogout }) {
               url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
             />
 
-            {/* Automatically fit all 6 designated stops, live bus, and student pin */}
+            {/* Fit all 6 designated stops ONCE per selected bus without resetting user zoom */}
             {activeRoute && activeRoute.stops && (
               <MapBoundsFitter
                 stops={activeRoute.stops}
-                currentCoords={currentLocation}
-                studentCoords={studentLocation}
+                selectedBusId={selectedBusId}
               />
             )}
+
+            {/* Smoothly pans to bus when Center on Bus is clicked */}
+            <MapCenterController
+              centerTrigger={centerTrigger}
+              busCoords={busDisplayCoords}
+            />
 
             {/* Blue bold dashed line showing the 6 designated stops route to Anurag University */}
             {routePolyline.length > 0 && (
